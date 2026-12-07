@@ -29,6 +29,7 @@ reviewBoard:
     deleting: 削除中…
     delete: レビューを削除
   loader:
+    loadMore: レビューをもっと見る
     loadingMore: 次のページを読み込んでいます…
 userComments:
   title: マイレビュー

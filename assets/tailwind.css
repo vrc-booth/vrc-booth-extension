@@ -1,3 +1,31 @@
 @import "tailwindcss";
+@import "@vrc-booth/ui/theme.css";
 @source "../components";
 @source "../entrypoints";
+
+/* Light palette from the BOOTH product-page stylesheet. Scoped to the extension,
+   including WXT's shadow hosts; do not override BOOTH's page styles. */
+@theme inline {
+  --color-booth-ink: #171d26;
+  --color-booth-muted: #505c6b;
+  --color-booth-subtle: #7f8d9f;
+  --color-booth-edge: #e6e8eb;
+  --color-booth-edge-strong: #d7d9e0;
+  --color-booth-wash: #f7f8fa;
+  --color-booth-paper: #fff;
+  --color-booth-accent: #fc4d50;
+  --color-booth-action: #de3f3a;
+}
+
+:host, #root, .booth-content {
+  --color-brand: #de3f3a;
+  --color-brand-light: #ff5c67;
+  --color-brand-deep: #de3f3a;
+  color: #171d26;
+}
+.booth-panel {
+  background: #f7f8fa;
+}
+.booth-review-surface {
+  background: #fff;
+}

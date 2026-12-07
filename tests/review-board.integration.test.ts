@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
+import QueryHarness from "./fixtures/QueryHarness.svelte";
 // Synthetic React DOM integration coverage, not real-browser/extension QA.
 // All API, authentication and extension-runtime boundaries are mocked. No live traffic is allowed.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createRoot, type Root } from "./fixtures/svelte-runtime";
+import { QueryClient } from "@tanstack/svelte-query";
 import type { CommentItem, MyCommentData, ReviewProduct, UserProfile } from "@/components/review/types";
 
 const mocks = vi.hoisted(() => ({
@@ -45,7 +45,7 @@ vi.mock("@/components/review/auth", () => ({ loginWithDiscord: mocks.login }));
 vi.mock("@/components/review/messaging", () => ({ sendMessage: mocks.sendMessage }));
 vi.mock("@/utils/toast", () => ({ showErrorToast: mocks.errorToast }));
 
-import { ReviewBoard } from "@/components/ReviewBoard";
+import ReviewBoard from "@/components/ReviewBoard.svelte";
 import { ApiError } from "@/utils/review-utils";
 
 const product: ReviewProduct = {
@@ -93,7 +93,7 @@ const forbiddenFetch = vi.fn(() => { throw new Error("Network is forbidden in sy
 beforeEach(() => {
   vi.resetAllMocks();
   observers.length = 0;
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
   vi.stubGlobal("fetch", forbiddenFetch);
   vi.stubGlobal("IntersectionObserver", TestIntersectionObserver);
   vi.stubGlobal("XMLHttpRequest", class { constructor() { throw new Error("XHR is forbidden in synthetic integration tests"); } });
@@ -133,7 +133,7 @@ afterEach(async () => {
 
 async function renderBoard() {
   root = createRoot(container);
-  await act(async () => root!.render(<QueryClientProvider client={queryClient}><ReviewBoard /></QueryClientProvider>));
+  await act(async () => root!.render(QueryHarness, { client: queryClient, Child: ReviewBoard }));
 }
 async function eventually(assertion: () => void) {
   await vi.waitFor(async () => {
@@ -154,10 +154,17 @@ function loginButton(): HTMLButtonElement {
   return match!;
 }
 async function click(element: HTMLElement) { await act(async () => element.click()); }
+async function selectScore(score: number) {
+  const slider = container.querySelector<HTMLElement>('[role="slider"]')!;
+  await act(async () => slider.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+  for (let step = 0; step < score; step++) {
+    await act(async () => slider.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
+  }
+  expect(slider.getAttribute("aria-valuenow")).toBe(String(score / 2));
+}
 async function typeReview(value: string) {
   await act(async () => {
     const input = textarea();
-    // Use the native setter so React's controlled-input tracker observes the DOM edit.
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, value);
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
@@ -172,7 +179,7 @@ async function ready() {
   await eventually(() => expect(textarea()?.disabled).toBe(false));
 }
 
-describe("ReviewBoard React DOM integration", () => {
+describe("ReviewBoard Svelte DOM integration", () => {
   it("shows session checking instead of a Discord login prompt and restores the form automatically", async () => {
     mocks.fetchProfile.mockRejectedValueOnce(new ApiError("temporary refresh failure", 503)).mockResolvedValue(profile);
     await renderBoard();
@@ -286,7 +293,10 @@ describe("ReviewBoard React DOM integration", () => {
     expect(loginButton().disabled).toBe(false);
     expect(container.querySelector("form")?.hidden).toBe(true);
     expect(container.textContent).not.toContain("reviewBoard.button.accountSettings");
-    await click(button("aria.scorePoint:1"));
+    const slider = container.querySelector<HTMLElement>('[role="slider"]')!;
+    expect(slider.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => slider.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true })));
+    expect(slider.getAttribute("aria-valuenow")).toBe("4");
     await submitForm();
     expect(mocks.submitComment).not.toHaveBeenCalled();
     expect(mocks.errorToast).toHaveBeenCalledWith("messages.loginRequired");
@@ -300,7 +310,7 @@ describe("ReviewBoard React DOM integration", () => {
     expect(textarea().getAttribute("aria-describedby")).toBe("review-content-count");
     await typeReview("x".repeat(500));
     expect(container.querySelector("#review-content-count")?.textContent).toBe("reviewBoard.characterCount:500,500");
-    await click(button("aria.scorePoint:7"));
+    await selectScore(7);
     await click(button("reviewBoard.submit.new"));
     await eventually(() => expect(button("reviewBoard.submit.saving").disabled).toBe(true));
     expect(textarea().disabled).toBe(true);
@@ -349,7 +359,7 @@ describe("ReviewBoard React DOM integration", () => {
     await ready();
     await eventually(() => expect(textarea().value).toBe(existingReview.content));
     await typeReview("Unsaved edit worth keeping");
-    await click(button("aria.scorePoint:3"));
+    await selectScore(3);
     await click(button("reviewBoard.submit.delete"));
     await eventually(() => expect(button("reviewBoard.submit.deleting").disabled).toBe(true));
     expect(textarea().value).toBe("Unsaved edit worth keeping");
@@ -526,6 +536,29 @@ describe("ReviewBoard React DOM integration", () => {
     expect(mocks.errorToast).toHaveBeenCalledWith("messages.accountSettingsError");
   });
 
+  it("preloads a continuously visible next page once and allows a manual retry", async () => {
+    const page2 = deferred<{ count: number; comments: CommentItem[]; page: number; pageSize: number }>();
+    const makePage = (page: number) => ({ count: 41, comments: [publicComment("preload-" + page)], page, pageSize: 20 });
+    mocks.fetchComments.mockImplementation((_id: string, page: number) =>
+      page === 2 ? page2.promise : Promise.resolve(makePage(page)));
+    await ready();
+    await eventually(() => expect(observers).toHaveLength(1));
+    const first = observers[0]!;
+    await act(async () => { first.intersect(); first.intersect(); });
+    await eventually(() => expect(mocks.fetchComments.mock.calls.map((call) => call[1])).toEqual([1, 2]));
+    await act(async () => page2.resolve(makePage(2)));
+    await eventually(() => expect(observers).toHaveLength(2));
+    expect(first.disconnect).toHaveBeenCalledOnce();
+    mocks.fetchComments.mockRejectedValueOnce(new Error("next page unavailable"));
+    await act(async () => observers[1]!.intersect());
+    await eventually(() => expect(button("reviewBoard.retry")).not.toBeNull());
+    expect(container.textContent).toContain("Review preload-2");
+    expect(mocks.fetchComments.mock.calls.map((call) => call[1])).toEqual([1, 2, 3]);
+    await click(button("reviewBoard.retry"));
+    await eventually(() => expect(container.textContent).toContain("Review preload-3"));
+    expect(mocks.fetchComments.mock.calls.map((call) => call[1])).toEqual([1, 2, 3, 3]);
+  });
+
   it("loads the next comments page and cleans up observers across unmount and remount", async () => {
     const page2 = deferred<{ count: number; comments: CommentItem[]; page: number; pageSize: number }>();
     mocks.fetchComments.mockImplementation((_id: string, page: number) => page === 1
@@ -640,7 +673,7 @@ describe("review image authoring and safe rendering (synthetic DOM only)", () =>
       container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
-    expect(mocks.uploadImage).toHaveBeenCalledOnce();
+    await eventually(() => expect(mocks.uploadImage).toHaveBeenCalledOnce());
     expect(mocks.submitComment).not.toHaveBeenCalled();
     await eventually(() => expect(container.querySelector('fieldset')?.disabled).toBe(true));
     await act(async () => upload.resolve(imageOne));
@@ -653,7 +686,7 @@ describe("review image authoring and safe rendering (synthetic DOM only)", () =>
     mocks.uploadImage.mockResolvedValueOnce(imageOne).mockRejectedValueOnce(new ApiError("busy", 503)).mockResolvedValueOnce(imageTwo);
     await ready();
     await typeReview("Preserve my image draft");
-    await click(button("aria.scorePoint:5"));
+    await selectScore(5);
     await selectFiles([imageFile(), imageFile("second.png")]);
     await submitForm();
     await eventually(() => expect(mocks.errorToast).toHaveBeenCalledWith("reviewImages.uploadError"));

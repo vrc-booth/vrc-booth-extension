@@ -1,4 +1,4 @@
-import { QueryClient, type DefaultOptions } from "@tanstack/react-query";
+import { QueryClient, type DefaultOptions } from "@tanstack/svelte-query";
 
 /**
  * One set of query defaults for every surface (content script, side panel,
