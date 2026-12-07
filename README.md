@@ -63,19 +63,17 @@ Chrome 전용 배포 자동화 코드는 [별도 승인·기본 비활성](docs/
 
 ### Shared UI development dependency
 
-The extension uses the separate `vrc-booth/ui` repository. Its source and built
-assets are not committed here. The current migration needs authorized read
-access to that repository:
+The extension uses the public [vrc-booth/ui](https://github.com/vrc-booth/ui)
+repository. From a clean extension checkout:
 
 ```sh
-gh repo clone vrc-booth/ui ../vrc-booth-ui
-node scripts/prepare-shared-ui.mjs ../vrc-booth-ui
+node scripts/prepare-shared-ui.mjs --fetch
 bun install --frozen-lockfile
 bun run check
 ```
 
-The preparation script reads only the pinned revision and creates a gitignored
-local dependency. If the commit is missing in an existing clone, fetch it from
-the authorized upstream before rerunning. Public CI cannot build this draft
-without an approved way to provision the dependency. Do not upload build or
-source archives from a private dependency to publicly visible CI artifacts.
+The preparation script fetches an exact commit into a temporary Git repository
+and creates a gitignored local dependency. No GitHub sign-in or token is needed.
+The PR validation workflow runs the same preparation before installation. To
+use an existing clone that contains the pinned commit, replace `--fetch` with
+its path. Release preparation workflows are separate from PR validation.
