@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
+import Child from "./fixtures/ReviewState.svelte";
+import QueryHarness from "./fixtures/QueryHarness.svelte";
 // Exercise real API adapters and hooks without live credentials or requests.
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, createRoot, type Root } from "./fixtures/svelte-runtime";
+import { QueryClient } from "@tanstack/svelte-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ getValue: vi.fn(), sendMessage: vi.fn() }));
 vi.mock("@/utils/storage", () => ({
@@ -10,18 +11,11 @@ vi.mock("@/utils/storage", () => ({
 }));
 vi.mock("@/components/review/messaging", () => ({ sendMessage: mocks.sendMessage }));
 import { fetchUserComment } from "@/components/review/api";
-import { useMyCommentQuery } from "@/components/review/queries/useMyCommentQuery";
-import { useUserProfileQuery } from "@/components/review/queries/useUserProfileQuery";
 
 let client: QueryClient;
 let root: Root;
 let container: HTMLDivElement;
 const network = vi.fn();
-function FormState() {
-  const profile = useUserProfileQuery();
-  const review = useMyCommentQuery("42", { enabled: Boolean(profile.data?.id) });
-  return <div>{!review.isSuccess ? "blocked" : review.data ? `PUT:${review.data.content}` : "POST"}</div>;
-}
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.getValue.mockResolvedValue({ accessToken: "expired", refreshToken: "recoverable", sessionId: "A" });
@@ -46,7 +40,7 @@ const waitFor = async (check: () => void) => {
 it("blocks creation after transient auth failure and restores the existing review on profile recovery", async () => {
   client.setQueryData(["userProfile"], { id: "me" });
   network.mockResolvedValue(new Response("expired", { status: 401 }));
-  await act(async () => root.render(<QueryClientProvider client={client}><FormState /></QueryClientProvider>));
+  await act(async () => root.render(QueryHarness, { client: client, Child: Child }));
   await waitFor(() => expect(client.getQueryState(["myComment", "42"])?.status).toBe("error"));
   expect(container.textContent).toBe("blocked");
   expect(client.getQueryState(["myComment", "42"])?.error).toMatchObject({ status: 503 });
@@ -63,7 +57,7 @@ it("does not refetch a successful review when the profile refreshes", async () =
   client.setQueryData(["userProfile"], { id: "me" });
   client.setQueryData(["myComment", "42"], { id: "existing", content: "Saved review" });
   network.mockResolvedValue(Response.json({ id: "me" }));
-  await act(async () => root.render(<QueryClientProvider client={client}><FormState /></QueryClientProvider>));
+  await act(async () => root.render(QueryHarness, { client: client, Child: Child }));
   await act(async () => { await client.invalidateQueries({ queryKey: ["userProfile"] }); });
   expect(network).toHaveBeenCalledOnce();
   expect(network.mock.calls[0][0]).toContain("/user/me");

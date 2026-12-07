@@ -60,3 +60,20 @@ Chrome 빌드는 `dist/chrome-mv3`, Firefox 빌드는 `dist/firefox-mv2`에 생�
 3.3.1은 미배포 검토 후보입니다. [릴리스 준비·차단 조건·복구 절차](docs/release/README.md)와 [변경 기록](CHANGELOG.md)을 확인하세요. [세 언어의 스토어 등록 문구](docs/release/store-listing.json)는 동일한 기능 범위로 작성되어 있으며, 상세 설명은 스토어 대시보드에서 언어별로 반영해야 합니다.
 
 Chrome 전용 배포 자동화 코드는 [별도 승인·기본 비활성](docs/release/chrome-web-store.md) 상태입니다. 실제 설치 QA와 게시자 설정 없이는 제출하지 않으며, 동결된 artifact를 그대로 승격합니다.
+
+### Shared UI development dependency
+
+The extension uses the public [vrc-booth/ui](https://github.com/vrc-booth/ui)
+repository. From a clean extension checkout:
+
+```sh
+node scripts/prepare-shared-ui.mjs --fetch
+bun install --frozen-lockfile
+bun run check
+```
+
+The preparation script fetches an exact commit into a temporary Git repository
+and creates a gitignored local dependency. No GitHub sign-in or token is needed.
+The PR validation workflow runs the same preparation before installation. To
+use an existing clone that contains the pinned commit, replace `--fetch` with
+its path. Release preparation workflows are separate from PR validation.

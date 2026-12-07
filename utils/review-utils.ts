@@ -24,36 +24,24 @@ export const normalizeUrl = (value: string) => {
   }
 };
 
-export const buildSearchCandidates = () => {
-  const { href, origin, pathname } = window.location;
-  const trimmedPath = pathname.replace(/\/+$/, "");
-  const set = new Set<string>();
-  set.add(href);
-  set.add(`${origin}${trimmedPath}`);
-  set.add(trimmedPath);
-  const idMatch = trimmedPath.match(/\/items\/([^/]+)/);
-  if (idMatch) {
-    set.add(idMatch[1]);
-    set.add(trimmedPath.substring(trimmedPath.lastIndexOf("/")));
+/** Item IDs are global across BOOTH's main-domain, shop, and locale URLs. */
+export const readBoothProductLocation = (value: unknown): { id: string; shop: string | null } | null => {
+  if (typeof value !== "string") return null;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
   }
-  return Array.from(set).filter(Boolean);
-};
-
-export const matchesNormalizedUrl = (productUrl: string, pageUrl: string) => {
-  const normalizedProduct = normalizeUrl(productUrl);
-  if (!normalizedProduct || !pageUrl) {
-    return false;
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.port || url.username || url.password) {
+    return null;
   }
 
-  if (normalizedProduct === pageUrl) {
-    return true;
-  }
-
-  if (pageUrl.startsWith(normalizedProduct) || normalizedProduct.startsWith(pageUrl)) {
-    return true;
-  }
-
-  return false;
+  const shop = url.hostname.match(/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.booth\.pm$/)?.[1];
+  if (url.hostname !== "booth.pm" && !shop) return null;
+  const id = url.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?items\/([1-9][0-9]*)\/?$/)?.[1];
+  if (!id) return null;
+  return { id, shop: shop && shop !== "www" ? shop : null };
 };
 
 export const formatDateTime = (value: string) => {

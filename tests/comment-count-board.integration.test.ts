@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
-// Synthetic React/shadow-DOM integration of the two shipped content-script roots and
+// Synthetic Svelte/shadow-DOM integration of the two shipped content-script roots and
 // their exported shared QueryClient. Every API/auth/runtime boundary is mocked; live
 // traffic is forbidden. This is not installed-extension or browser QA.
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
+import { act, createRoot, type Root } from "./fixtures/svelte-runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommentItem, ReviewProduct, UserProfile } from "@/components/review/types";
 
@@ -24,8 +23,8 @@ vi.mock("@/components/review/auth", () => ({ loginWithDiscord: vi.fn() }));
 vi.mock("@/components/review/messaging", () => ({ sendMessage: vi.fn() }));
 vi.mock("@/utils/toast", () => ({ REVIEW_TOAST_CONTAINER_ID: "synthetic-review-toasts", showErrorToast: mocks.errorToast }));
 
-import App from "@/entrypoints/item.content/App";
-import CommentCountApp from "@/entrypoints/item.content/CommentCountApp";
+import App from "@/entrypoints/item.content/App.svelte";
+import CommentCountApp from "@/entrypoints/item.content/CommentCountApp.svelte";
 import { queryClient } from "@/entrypoints/item.content/queryClient";
 import { registerReviewBoard, REVIEW_FORM_FIELD_ID } from "@/components/review/reviewBoardFocus";
 import { COMMENTS_PAGE_SIZE } from "@/components/review/constants";
@@ -73,7 +72,7 @@ const surface = (name: string): Surface => {
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
   vi.stubGlobal("fetch", forbiddenFetch);
   vi.stubGlobal("IntersectionObserver", TestIntersectionObserver);
   mocks.findProduct.mockResolvedValue(product);
@@ -102,7 +101,7 @@ afterEach(async () => {
 async function mountBoth() {
   board.root = createRoot(board.mount);
   counter.root = createRoot(counter.mount);
-  await act(async () => { board.root!.render(<App />); counter.root!.render(<CommentCountApp />); });
+  await act(async () => { board.root!.render(App); counter.root!.render(CommentCountApp); });
 }
 async function eventually(assertion: () => void) {
   await vi.waitFor(async () => {

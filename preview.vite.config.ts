@@ -1,3 +1,4 @@
+import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
@@ -15,6 +16,7 @@ const mock = (name: string) => resolve(projectRoot, "preview/mocks", name);
 export default {
   root: resolve(projectRoot, "preview"),
   plugins: [
+    svelte(),
     tailwindcss(),
     {
       name: "preview-locales",
@@ -37,7 +39,6 @@ export default {
       { find: "@", replacement: projectRoot },
     ],
   },
-  esbuild: { jsx: "automatic" },
   server: {
     host: "127.0.0.1",
     port: 4173,

@@ -29,6 +29,7 @@ reviewBoard:
     deleting: 삭제 중…
     delete: 리뷰 삭제
   loader:
+    loadMore: 리뷰 더 보기
     loadingMore: 다음 페이지를 불러오는 중입니다…
 userComments:
   title: 내 리뷰

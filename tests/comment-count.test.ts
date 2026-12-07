@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { act, createRoot } from "./fixtures/svelte-runtime";
 import { describe, expect, it, vi } from "vitest";
 import { resolveCommentCountAnchor } from "@/entrypoints/item.content/commentCountAnchor";
 
@@ -11,7 +10,7 @@ vi.mock("@/components/review/queries", () => ({
   useProductCommentsQuery: () => ({ isSuccess: mock.success, data: { pages: [{ count: mock.count }] } }),
 }));
 vi.mock("@/components/review/reviewBoardFocus", () => ({ focusReviewForm: mock.focus }));
-import { CommentCountButton } from "@/components/review/CommentCountButton";
+import CommentCountButton from "@/components/review/CommentCountButton.svelte";
 
 describe("comment count beside the product heart", () => {
   it("targets only the current product, including the liked state", () => {
@@ -28,16 +27,16 @@ describe("comment count beside the product heart", () => {
     const container = document.createElement("div");
     const root = createRoot(container);
     try {
-      await act(async () => root.render(<CommentCountButton />));
-      expect(container.querySelector("button")?.textContent).toBe("23");
+      await act(async () => root.render(CommentCountButton));
+      expect(container.querySelector("button")?.textContent?.trim()).toBe("23");
       await act(async () => container.querySelector("button")?.click());
       expect(mock.focus).toHaveBeenCalledOnce();
       mock.count = 0;
-      await act(async () => root.render(<CommentCountButton />));
+      await act(async () => root.render(CommentCountButton));
       expect(container.querySelector("button")?.getAttribute("aria-label")).toBe("Comments 0");
-      expect(container.textContent).toBe("0");
+      expect(container.textContent?.trim()).toBe("0");
       mock.success = false;
-      await act(async () => root.render(<CommentCountButton />));
+      await act(async () => root.render(CommentCountButton));
       expect(container.querySelector("button")).toBeNull();
     } finally {
       await act(async () => root.unmount());

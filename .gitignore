@@ -24,3 +24,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Authorized, local-only shared UI checkout output
+/.local-ui/

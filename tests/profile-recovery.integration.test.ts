@@ -1,24 +1,20 @@
 // @vitest-environment happy-dom
+import Child from "./fixtures/ProfileState.svelte";
+import QueryHarness from "./fixtures/QueryHarness.svelte";
 // Real profile hook and QueryClient; no browser credentials or live requests.
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { QueryClient, QueryClientProvider, focusManager, onlineManager } from "@tanstack/react-query";
+import { act, createRoot, type Root } from "./fixtures/svelte-runtime";
+import { QueryClient, focusManager, onlineManager } from "@tanstack/svelte-query";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({ profile: vi.fn() }));
 vi.mock("@/components/review/api", () => ({ fetchUserProfile: mock.profile }));
 vi.mock("@/utils/storage", () => ({
   authTokenStorage: { watch: () => () => undefined, getValue: async () => ({ accessToken: "test", refreshToken: "test", sessionId: "A" }) },
 }));
-import { useUserProfileQuery } from "@/components/review/queries/useUserProfileQuery";
 import { ApiError } from "@/utils/review-utils";
 
 let client: QueryClient;
 let root: Root;
 let container: HTMLDivElement;
-function State() {
-  const query = useUserProfileQuery();
-  return <div>{query.data ? `signed-in:${query.data.id}` : query.isSuccess ? "signed-out" : query.isPending ? "checking" : "unavailable"}</div>;
-}
 beforeEach(async () => {
   mock.profile.mockReset();
   focusManager.setFocused(true);
@@ -34,7 +30,7 @@ afterEach(async () => {
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
 });
-const mount = () => act(async () => { root.render(<QueryClientProvider client={client}><State /></QueryClientProvider>); });
+const mount = () => act(async () => { root.render(QueryHarness, { client: client, Child: Child }); });
 const waitFor = async (check: () => void) => {
   await vi.waitFor(async () => { await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); }); check(); }, { timeout: 5000 });
 };

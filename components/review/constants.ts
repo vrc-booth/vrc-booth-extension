@@ -3,3 +3,5 @@
  * 같은 값을 써야 같은 캐시 항목을 공유해서 요청을 한 번만 보낸다.
  */
 export const COMMENTS_PAGE_SIZE = 20;
+
+export const MAX_COMMENT_LENGTH = 500;
