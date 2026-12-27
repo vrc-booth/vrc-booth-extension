@@ -67,7 +67,7 @@
       {/each}
     </div>
   {/if}
-  {#if error && !nextPageFailed}
+  {#if error}
     <Alert tone="error" role="alert" class="text-xs">
       <p>{i18n.t("messages.fetchReviewFailed")}</p>
       <button type="button" class="mt-2 underline" onclick={onRetry}>{i18n.t("reviewBoard.retry")}</button>
@@ -79,7 +79,7 @@
   {#if empty}<p class="text-xs text-booth-muted">{i18n.t("reviewBoard.noComments")}</p>{/if}
   {#if !loading}
     {#each comments as comment (comment.id)}
-      <ReviewCard {comment} highlighted={userId === comment.user.id} />
+      <ReviewCard {comment} highlighted={Boolean(userId && userId === comment.user.id)} />
     {/each}
   {/if}
   {#if hasNext}

@@ -149,9 +149,11 @@ export const fetchCommentsForProduct = async (
   productId: string,
   page = 1,
   _limit = COMMENTS_PAGE_SIZE,
+  signal?: AbortSignal,
 ): Promise<{ count: number; comments: CommentItem[]; page: number; pageSize: number }> => {
   const payload = await apiFetch(
     `/v2/review?productId=${encodeURIComponent(productId)}&sort=new&page=${page}`,
+    { signal },
   );
   return {
     count: typeof payload?.count === "number" ? payload.count : 0,

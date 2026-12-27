@@ -219,7 +219,7 @@ describe("ReviewBoard Svelte DOM integration", () => {
       expect(container.textContent).toContain("reviewBoard.noComments");
       expect(textarea().disabled).toBe(false);
     });
-    expect(mocks.fetchComments).toHaveBeenCalledWith(product.id, 1, 20);
+    expect(mocks.fetchComments).toHaveBeenCalledWith(product.id, 1, 20, expect.any(AbortSignal));
   });
 
   it("does not show an empty list while comments are still loading", async () => {
@@ -261,6 +261,32 @@ describe("ReviewBoard Svelte DOM integration", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it("retries a cached product and the viewer's review together after background failures", async () => {
+    await ready();
+    mocks.findProduct.mockRejectedValueOnce(new Error("product refresh failed"));
+    mocks.fetchMyComment.mockRejectedValueOnce(new Error("own review refresh failed")).mockResolvedValue(existingReview);
+    await act(() => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["product"] }),
+      queryClient.invalidateQueries({ queryKey: ["myComment", product.id] }),
+    ]));
+    await eventually(() => {
+      expect(queryClient.getQueryCache().find({ queryKey: ["product"], exact: false })?.state)
+        .toMatchObject({ status: "error", data: product });
+      expect(queryClient.getQueryState(["myComment", product.id])?.status).toBe("error");
+      expect(textarea().disabled).toBe(true);
+      expect(button("reviewBoard.retry")).toBeDefined();
+    });
+    await click(button("reviewBoard.retry"));
+    await eventually(() => {
+      expect(textarea().value).toBe(existingReview.content);
+      expect(textarea().disabled).toBe(false);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+    expect(mocks.findProduct).toHaveBeenCalledTimes(3);
+    expect(mocks.fetchMyComment).toHaveBeenCalledTimes(3);
+    expect(mocks.fetchComments).toHaveBeenCalledOnce();
+  });
+
   it("shows a comments error and retries the failed comments query", async () => {
     mocks.fetchComments.mockRejectedValueOnce(new Error("Comments unavailable"))
       .mockResolvedValue({ ...emptyPage, count: 1, comments: [publicComment("recovered")] });
@@ -273,6 +299,28 @@ describe("ReviewBoard Svelte DOM integration", () => {
     expect(mocks.findProduct).toHaveBeenCalledTimes(1);
   });
 
+  it("recovers both the first page and the viewer's review with one retry", async () => {
+    mocks.fetchComments.mockRejectedValueOnce(new Error("first page unavailable"))
+      .mockResolvedValue({ ...emptyPage, count: 1, comments: [publicComment("recovered")] });
+    mocks.fetchMyComment.mockRejectedValueOnce(new Error("own review unavailable")).mockResolvedValue(existingReview);
+    await renderBoard();
+    await eventually(() => {
+      expect(queryClient.getQueryState(["comments", product.id, 20])?.status).toBe("error");
+      expect(queryClient.getQueryState(["myComment", product.id])?.status).toBe("error");
+      expect(textarea().disabled).toBe(true);
+      expect(button("reviewBoard.retry")).toBeDefined();
+    });
+    await click(button("reviewBoard.retry"));
+    await eventually(() => {
+      expect(container.textContent).toContain("Review recovered");
+      expect(textarea().value).toBe(existingReview.content);
+      expect(textarea().disabled).toBe(false);
+      expect(container.querySelector('[role="alert"]')).toBeNull();
+    });
+    expect(mocks.fetchComments).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchMyComment).toHaveBeenCalledTimes(2);
+  });
+
   it("shows an unavailable product separately and never queries its comments", async () => {
     mocks.findProduct.mockResolvedValue(null);
     await renderBoard();
@@ -281,6 +329,37 @@ describe("ReviewBoard Svelte DOM integration", () => {
     expect(mocks.fetchComments).not.toHaveBeenCalled();
     expect(mocks.fetchMyComment).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain("reviewBoard.noComments");
+  });
+
+  it("highlights only the signed-in viewer's own review", async () => {
+    mocks.fetchComments.mockResolvedValue({ ...emptyPage, count: 2, comments: [
+      { ...publicComment("own"), user: profile },
+      publicComment("other"),
+    ] });
+    await ready();
+    await eventually(() => {
+      const cards = container.querySelectorAll("article");
+      expect(cards).toHaveLength(2);
+      expect(cards[0].classList.contains("bg-booth-action/10")).toBe(true);
+      expect(cards[1].classList.contains("bg-booth-action/10")).toBe(false);
+    });
+  });
+
+  it("does not highlight known, missing or empty author IDs when signed out", async () => {
+    mocks.fetchProfile.mockResolvedValue(null);
+    mocks.fetchComments.mockResolvedValue({ ...emptyPage, count: 3, comments: [
+      publicComment("other"),
+      { ...publicComment("missing"), user: { username: "Missing" } },
+      { ...publicComment("empty"), user: { id: "", username: "Empty" } },
+    ] });
+    await renderBoard();
+    await eventually(() => {
+      expect(loginButton().disabled).toBe(false);
+      expect(container.querySelectorAll("article")).toHaveLength(3);
+    });
+    for (const card of container.querySelectorAll("article")) {
+      expect(card.classList.contains("bg-booth-action/10")).toBe(false);
+    }
   });
 
   it("keeps signed-out editing disabled and rejects even a manually dispatched submit", async () => {
@@ -536,6 +615,44 @@ describe("ReviewBoard Svelte DOM integration", () => {
     expect(mocks.errorToast).toHaveBeenCalledWith("messages.accountSettingsError");
   });
 
+  it("renders overlapping page IDs once in first-seen order and keeps the first content", async () => {
+    mocks.fetchComments
+      .mockResolvedValueOnce({ ...emptyPage, count: 21, comments: [publicComment("first"), publicComment("shared")] })
+      .mockResolvedValueOnce({ ...emptyPage, page: 2, count: 21, comments: [
+        { ...publicComment("shared"), content: "Duplicate copy" }, publicComment("last"),
+      ] });
+    await ready();
+    await eventually(() => expect(button("reviewBoard.loader.loadMore").disabled).toBe(false));
+    await click(button("reviewBoard.loader.loadMore"));
+    await eventually(() => {
+      const cards = Array.from(container.querySelectorAll("article"), (card) => card.lastElementChild?.textContent);
+      expect(cards).toEqual(["Review first", "Review shared", "Review last"]);
+    });
+  });
+
+  it("keeps the own-review retry available when the next page also fails", async () => {
+    mocks.fetchMyComment.mockRejectedValueOnce(new Error("own review unavailable")).mockResolvedValue(existingReview);
+    mocks.fetchComments.mockResolvedValueOnce({ ...emptyPage, count: 21, comments: [publicComment("first")] })
+      .mockRejectedValueOnce(new Error("next page unavailable"));
+    await renderBoard();
+    await eventually(() => {
+      expect(textarea().disabled).toBe(true);
+      expect(button("reviewBoard.loader.loadMore").disabled).toBe(false);
+      expect(container.querySelector('[role="alert"] button')).not.toBeNull();
+    });
+    await click(button("reviewBoard.loader.loadMore"));
+    await eventually(() => expect(container.querySelectorAll('[role="alert"]')).toHaveLength(2));
+    await click(container.querySelector<HTMLButtonElement>('[role="alert"] button')!);
+    await eventually(() => {
+      expect(textarea().disabled).toBe(false);
+      expect(textarea().value).toBe(existingReview.content);
+      expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(button("reviewBoard.retry").disabled).toBe(false);
+    });
+    expect(mocks.fetchComments.mock.calls.map((call) => call[1])).toEqual([1, 2]);
+    expect(mocks.fetchMyComment).toHaveBeenCalledTimes(2);
+  });
+
   it("preloads a continuously visible next page once and allows a manual retry", async () => {
     const page2 = deferred<{ count: number; comments: CommentItem[]; page: number; pageSize: number }>();
     const makePage = (page: number) => ({ count: 41, comments: [publicComment("preload-" + page)], page, pageSize: 20 });
@@ -570,7 +687,7 @@ describe("ReviewBoard Svelte DOM integration", () => {
     expect(firstObserver.observe).toHaveBeenCalledTimes(1);
     await act(async () => firstObserver.intersect());
     await eventually(() => expect(container.textContent).toContain("reviewBoard.loader.loadingMore"));
-    expect(mocks.fetchComments).toHaveBeenCalledWith(product.id, 2, 20);
+    expect(mocks.fetchComments).toHaveBeenCalledWith(product.id, 2, 20, expect.any(AbortSignal));
     await act(async () => page2.resolve({ count: 21, comments: [publicComment("last")], page: 2, pageSize: 20 }));
     await eventually(() => expect(container.textContent).toContain("Review last"));
     expect(container.textContent).toContain("Review first");

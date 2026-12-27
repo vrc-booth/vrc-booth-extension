@@ -14,10 +14,20 @@ export async function preloadProductReviews(
   try {
     const product = await client.fetchQuery(productQueryOptionsForUrl(pageUrl));
     if (!product?.id || !isCurrent()) return;
+    const options = publicReviewOptions(product.id);
+    const queryFn = options.queryFn;
+    if (typeof queryFn !== "function") return;
     await client.prefetchInfiniteQuery({
-      ...publicReviewOptions(product.id),
-      // Speculation is one attempt. The visible UI still owns retry.
-      retry: false,
+      ...options,
+      queryFn: (context) => {
+        // Navigation can change after retry approval, during backoff.
+        if (!isCurrent()) throw new DOMException("Preload cancelled", "AbortError");
+        return queryFn(context);
+      },
+      // A mounted feed can join this request before the first failure.
+      retry: (failureCount) =>
+        isCurrent() && failureCount < 3 &&
+        (client.getQueryCache().find({ queryKey: options.queryKey, exact: true })?.getObserversCount() ?? 0) > 0,
       pages: 1,
     });
   } catch {

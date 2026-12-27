@@ -18,6 +18,7 @@
 Bun 1.4.2와 Node.js 24.19.0을 사용합니다. Bun 버전은 `package.json`의 `packageManager`에 고정되어 있습니다. [Bun 설치 방법](https://bun.sh/docs/installation)을 참고하세요.
 
 ```bash
+node scripts/prepare-shared-ui.mjs --fetch
 bun install --frozen-lockfile
 bun run test
 bun run compile

@@ -39,7 +39,7 @@ export const readBoothProductLocation = (value: unknown): { id: string; shop: st
 
   const shop = url.hostname.match(/^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.booth\.pm$/)?.[1];
   if (url.hostname !== "booth.pm" && !shop) return null;
-  const id = url.pathname.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?items\/([1-9][0-9]*)\/?$/)?.[1];
+  const id = url.pathname.match(/^\/(?:[a-zA-Z]{2}(?:-[a-zA-Z]{2})?\/)?items\/([1-9][0-9]*)\/?$/)?.[1];
   if (!id) return null;
   return { id, shop: shop && shop !== "www" ? shop : null };
 };

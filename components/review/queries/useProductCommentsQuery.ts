@@ -14,9 +14,9 @@ export type ProductCommentsResult = {
 export function publicReviewOptions(productId: string | null, limit = COMMENTS_PAGE_SIZE) {
   return infiniteQueryOptions({
     queryKey: publicReviewKey(productId, limit),
-    queryFn: ({ pageParam }): Promise<ProductCommentsResult> =>
+    queryFn: ({ pageParam, signal }): Promise<ProductCommentsResult> =>
       productId
-        ? fetchCommentsForProduct(productId, pageParam, limit)
+        ? fetchCommentsForProduct(productId, pageParam, limit, signal)
         : Promise.resolve({ count: 0, comments: [], page: pageParam, pageSize: limit }),
     enabled: Boolean(productId),
     initialPageParam: 1,

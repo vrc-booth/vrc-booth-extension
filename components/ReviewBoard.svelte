@@ -72,9 +72,17 @@
     }),
   );
 
-  const comments = $derived(
-    commentsQuery.data?.pages?.flatMap((page) => page.comments) ?? [],
-  );
+  const comments = $derived.by(() => {
+    // Offset shifts can repeat a review at a page boundary.
+    const seen = new Set<string>();
+    return (commentsQuery.data?.pages ?? []).flatMap((page) =>
+      page.comments.filter(({ id }) => {
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      }),
+    );
+  });
   const commentCount = $derived(commentsQuery.data?.pages?.[0]?.count ?? 0);
   const hasMoreComments = $derived(Boolean(commentsQuery.hasNextPage));
   const isFetchingNextPage = $derived(commentsQuery.isFetchingNextPage);
@@ -83,6 +91,7 @@
     Boolean(product) && commentsQuery.isSuccess && comments.length === 0,
   );
   const commentsLoading = $derived(commentsQuery.isLoading);
+  const commentsFailed = $derived(commentsQuery.isError && !commentsQuery.isFetchNextPageError);
 
   const imageDraft = createReviewImageDraft();
   const skipHydration = { current: null as string | null };
@@ -153,13 +162,15 @@
   let lastUserId: string | undefined;
   $effect(() => {
     const id = userId;
-    if (lastUserId && lastUserId !== id) {
-      invalidateOperation();
-      imageDraft.reset();
-      formState = { content: "", score: DEFAULT_SCORE };
-      showUsernameHint = false;
-    }
-    lastUserId = id;
+    untrack(() => {
+      if (lastUserId && lastUserId !== id) {
+        invalidateOperation();
+        imageDraft.reset();
+        formState = { content: "", score: DEFAULT_SCORE };
+        showUsernameHint = false;
+      }
+      lastUserId = id;
+    });
   });
 
   $effect(() => {
@@ -194,8 +205,8 @@
 
   const retryReads = () => {
     if (productQuery.isError) void productQuery.refetch();
-    else if (myCommentQuery.isError) void myCommentQuery.refetch();
-    else if (productId) void refreshPublicReviewHead(queryClient, productId);
+    if (productId && isAuthenticated && myCommentQuery.isError) void myCommentQuery.refetch();
+    if (productId && commentsFailed) void refreshPublicReviewHead(queryClient, productId);
   };
 
   const submitMutation = createMutation<void, Error, SubmitVariables>(() => ({
@@ -487,7 +498,7 @@
 
   const hasError = $derived(
     productQuery.isError ||
-      commentsQuery.isError ||
+      commentsFailed ||
       (isAuthenticated && myCommentQuery.isError),
   );
   const isSessionPending = $derived(

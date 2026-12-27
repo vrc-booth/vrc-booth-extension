@@ -7,7 +7,7 @@
 </script>
 
 <QueryClientProvider client={queryClient}>
-  <div class="booth-content booth-light">
+  <div class="booth-content">
     <Toaster dark={false} position="top-center" />
     <h1 class="mb-4 text-xl font-bold">{i18n.t("reviewBoard.header")}</h1>
     <ReviewBoard />

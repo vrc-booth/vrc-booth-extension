@@ -129,7 +129,7 @@ describe("comment count button and review board in distinct application roots", 
     await eventually(() => expect(countButton()?.textContent).toBe("23"));
     expect(board.shadow.textContent).toContain("reviewBoard.commentsCount:23");
     expect(board.shadow.querySelectorAll("article")).toHaveLength(2);
-    expect(mocks.fetchComments).toHaveBeenCalledWith(product.id, 1, COMMENTS_PAGE_SIZE);
+    expect(mocks.fetchComments).toHaveBeenCalledWith(product.id, 1, COMMENTS_PAGE_SIZE, expect.any(AbortSignal));
     expect(queryClient.getQueryCache().find({ queryKey: ["product", normalizeUrl(window.location.href)] })?.getObserversCount()).toBe(2);
     expect(queryClient.getQueryCache().find({ queryKey: ["comments", product.id, COMMENTS_PAGE_SIZE] })?.getObserversCount()).toBe(2);
   });

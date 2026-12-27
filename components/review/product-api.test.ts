@@ -2,6 +2,7 @@ import { QueryClient } from "@tanstack/svelte-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findProductForCurrentPage } from "./api";
 import { productQueryOptionsForUrl } from "./queries/useProductQuery";
+import { publicReviewOptions } from "./queries/useProductCommentsQuery";
 
 vi.mock("@/utils/storage", () => ({ authTokenStorage: { getValue: async () => null } }));
 vi.mock("./messaging", () => ({ sendMessage: vi.fn() }));
@@ -19,7 +20,30 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
+it("forwards public review cancellation to the HTTP request", async () => {
+  const client = new QueryClient();
+  const options = publicReviewOptions("123");
+  fetchMock.mockImplementationOnce((_url, init) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+  }));
+  const pending = client.prefetchInfiniteQuery(options);
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+  const signal = fetchMock.mock.calls[0][1]?.signal;
+  expect(signal?.aborted).toBe(false);
+  await client.cancelQueries({ queryKey: options.queryKey, exact: true });
+  expect(signal?.aborted).toBe(true);
+  await pending;
+  client.clear();
+});
+
 describe("exact BOOTH product resolution", () => {
+  it.each(["zh-TW", "JA"])("accepts the %s locale on item routes", async (locale) => {
+    const product = item("123");
+    fetchMock.mockResolvedValueOnce(Response.json({ product }));
+    await expect(findProductForCurrentPage(`https://booth.pm/${locale}/items/123`)).resolves.toEqual(product);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("accepts the same item on the main domain, shop and localized routes", async () => {
     const product = item("123", "https://maker-2.booth.pm/ja/items/123");
     fetchMock.mockResolvedValueOnce(Response.json({ product }));
@@ -64,6 +88,8 @@ describe("exact BOOTH product resolution", () => {
     "https://booth.pm@elsewhere.test/items/123",
     "https://other.booth.pm:8443/items/123",
     "https://booth.pm/account/items/123",
+    "https://booth.pm/JA/ITEMS/123",
+    "https://booth.pm/zh-TW/123",
     "https://booth.pm/items/123/reviews",
     "https://booth.pm/ja/items/123abc",
     "https://booth.pm/ja/items/0",

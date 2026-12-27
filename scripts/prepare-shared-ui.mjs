@@ -14,7 +14,9 @@ if (!sourceArg) {
 
 const fetched = sourceArg === "--fetch" ? mkdtempSync(join(tmpdir(), "boothplus-ui-")) : null;
 const checkout = fetched ?? resolve(sourceArg);
-const git = (...args) => execFileSync("git", ["-C", checkout, ...args]);
+const git = (...args) => execFileSync("git", ["-C", checkout, ...args], {
+  maxBuffer: 32 * 1024 * 1024,
+});
 try {
   if (fetched) {
     git("init", "--quiet");
