@@ -1,7 +1,7 @@
 # BoothPlus local UI preview
 
-A local-only demonstration of the **actual** `components/ReviewBoard.tsx` and
-`entrypoints/user.sidepanel/App.tsx` components, using synthetic in-memory data.
+A local-only demonstration of the **actual** `components/ReviewBoard.svelte` and
+`entrypoints/user.sidepanel/App.svelte` components, using synthetic in-memory data.
 This is a web preview, not an installed extension or a live API test.
 
 ## Run

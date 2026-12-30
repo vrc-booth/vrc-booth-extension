@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/svelte-query";
 import { authTokenStorage } from "@/utils/storage";
 import type { AuthToken } from "./types";
 

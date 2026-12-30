@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options { "url": "https://booth.pm/en/items/100" }
-import { act, createElement, useEffect, useState } from "react";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { act } from "./fixtures/svelte-runtime";
+import Harness from "./fixtures/ContentLifecycleHarness.svelte";
+import CountFixture from "./fixtures/CountFixture.svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import { ContentScriptContext } from "wxt/utils/content-script-context";
 import { focusReviewForm } from "../components/review/reviewBoardFocus";
-import { useProductQuery } from "../components/review/queries/useProductQuery";
 import { queryClient } from "../entrypoints/item.content/queryClient";
 
 const effects = vi.hoisted(() => {
@@ -20,25 +20,12 @@ vi.mock("wxt/browser", () => ({ browser: { runtime: {
 } } }));
 vi.mock("../components/review/api", () => ({ findProductForCurrentPage: effects.product }));
 
-function ProductFixture() {
-  const product = useProductQuery();
-  const [draft, setDraft] = useState("");
-  useEffect(() => {
-    effects.mount(window.location.pathname);
-    return () => { effects.unmount(); };
-  }, []);
-  return createElement("section", { "data-fixture": "review", "data-product": product.data?.id },
-    createElement("p", null, "Synthetic review application"),
-    createElement("button", { "data-action": "draft", onClick: () => setDraft("Unsaved review") }, "Write fixture draft"),
-    createElement("textarea", { id: "review-content", value: draft, onChange: (event) => setDraft((event.target as HTMLTextAreaElement).value) }));
-}
-vi.mock("../entrypoints/item.content/App.tsx", () => ({ default: function TestApplication() {
-  return createElement(QueryClientProvider, { client: queryClient }, createElement(ProductFixture));
-} }));
+vi.mock("../entrypoints/item.content/App.svelte", async () => {
+  return { default: (anchor: Parameters<typeof Harness>[0]) => Harness(anchor, { client: queryClient, onMountFixture: effects.mount, onUnmountFixture: effects.unmount }) };
+});
 vi.mock("~/assets/tailwind.css", () => ({}));
-vi.mock("../entrypoints/item.content/CommentCountApp.tsx", () => ({
-  default: () => createElement("button", null, "Comments fixture"),
-}));
+vi.mock("../entrypoints/item.content/preload", () => ({ preloadProductReviews: vi.fn() }));
+vi.mock("../entrypoints/item.content/CommentCountApp.svelte", () => ({ default: CountFixture }));
 
 type Definition = { matches: string[]; main: (ctx: ContentScriptContext) => Promise<void> };
 let definition: Definition;
@@ -76,7 +63,7 @@ const appendAnchors = () => {
 };
 
 beforeAll(async () => {
-  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+
   vi.stubGlobal("defineContentScript", (value: Definition) => value);
   vi.stubGlobal("createShadowRootUi", createShadowRootUi);
   definition = (await import("../entrypoints/item.content/index")).default as unknown as Definition;
@@ -120,7 +107,7 @@ describe("content entrypoint with real WXT shadow-root mounting in simulated DOM
     expect(commentCountHost?.shadowRoot?.textContent).toContain("Comments fixture");
     expect(document.querySelector(".primary-image-thumbnails")?.nextElementSibling).toBe(host());
     expect(document.querySelector(".cart-btns")?.previousElementSibling).toBe(host());
-    expect(host()?.shadowRoot?.querySelector('[data-fixture="review"]')?.textContent).toBe("Synthetic review applicationWrite fixture draft");
+    expect(host()?.shadowRoot?.querySelector('[data-fixture="review"]')?.textContent?.trim()).toBe("Synthetic review application Write fixture draft");
     expect(document.querySelector("#variations")?.textContent).toBe("Purchase controls");
     expect(effects.mount).toHaveBeenCalledOnce();
     expect(effects.product).toHaveBeenCalledOnce();
@@ -261,7 +248,7 @@ describe("content entrypoint with real WXT shadow-root mounting in simulated DOM
     expect(effects.unmount).toHaveBeenCalledOnce();
   });
 
-  it("does not remount for unrelated or shadow-tree React mutations", async () => {
+  it("does not remount for unrelated or shadow-tree component mutations", async () => {
     await start();
     for (let index = 0; index < 4; index++) {
       const node = document.createElement("div");

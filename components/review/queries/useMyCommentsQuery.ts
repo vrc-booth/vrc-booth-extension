@@ -1,4 +1,4 @@
-import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
+import { createQuery, type CreateQueryOptions } from "@tanstack/svelte-query";
 import { fetchMyComments } from "@/components/review/api";
 import type { CommentItem } from "@/components/review/types";
 
@@ -7,16 +7,17 @@ export type MyCommentsResult = {
   comments: CommentItem[];
 };
 
-type MyCommentsQueryOptions = Omit<UseQueryOptions<MyCommentsResult, Error>, "queryKey" | "queryFn">;
+type MyCommentsQueryOptions = Omit<CreateQueryOptions<MyCommentsResult, Error>, "queryKey" | "queryFn">;
 
-export const useMyCommentsQuery = (page: number, limit: number, options?: MyCommentsQueryOptions) => {
-  const { enabled, ...restOptions } = options ?? {};
+export const useMyCommentsQuery = (getPage: () => number, limit: number, options?: () => MyCommentsQueryOptions) => createQuery<MyCommentsResult>(() => {
+  const page = getPage();
+  const { enabled, ...restOptions } = options?.() ?? {};
   const resolvedEnabled = typeof enabled === "undefined" ? page > 0 && limit > 0 : enabled;
 
-  return useQuery<MyCommentsResult>({
+  return {
     queryKey: ["myComments", page, limit],
     queryFn: () => fetchMyComments(page, limit),
     enabled: resolvedEnabled,
     ...restOptions,
-  });
-};
+  };
+});

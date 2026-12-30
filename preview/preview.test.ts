@@ -76,7 +76,7 @@ describe("local preview network isolation", () => {
     const callback = await window.fetch("/__preview_api__/auth/oauth/discord/callback?code=synthetic");
     expect(await callback.json()).toEqual(MOCK_TOKEN);
     expect(networkFetch).not.toHaveBeenCalled();
-    const response = await window.fetch("/main.tsx");
+    const response = await window.fetch("/main.ts");
     expect(await response.text()).toBe("local asset");
     expect(networkFetch).toHaveBeenCalledOnce();
   });

@@ -1,14 +1,16 @@
-import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
+import { createQuery, queryOptions } from "@tanstack/svelte-query";
 import { findProductForCurrentPage } from "@/components/review/api";
 import { normalizeUrl } from "@/utils/review-utils";
-import type { ReviewProduct } from "@/components/review/types";
 
-type ProductQueryOptions = Omit<UseQueryOptions<ReviewProduct | null, Error>, "queryKey" | "queryFn">;
-
-export const useProductQuery = (options?: ProductQueryOptions) =>
-  useQuery<ReviewProduct | null>({
-    queryKey: ["product", typeof window === "undefined" ? "unknown" : normalizeUrl(window.location.href)],
-    queryFn: findProductForCurrentPage,
+/** Shared by the two mounted surfaces and the document-start warmup. */
+export const productQueryOptionsForUrl = (pageUrl: string) => {
+  const snapshot = normalizeUrl(pageUrl);
+  return queryOptions({
+    queryKey: ["product", snapshot] as const,
+    queryFn: ({ signal }) => findProductForCurrentPage(snapshot, signal),
     retry: false,
-    ...options,
   });
+};
+
+export const useProductQuery = () =>
+  createQuery(() => productQueryOptionsForUrl(typeof window === "undefined" ? "unknown" : window.location.href));

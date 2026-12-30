@@ -1,14 +1,17 @@
-import { useQuery, type UseQueryOptions } from "@tanstack/react-query";
+import { createQuery, type CreateQueryOptions } from "@tanstack/svelte-query";
 import { fetchUserComment } from "@/components/review/api";
 import type { MyCommentData } from "@/components/review/types";
 
-type MyCommentQueryOptions = Omit<UseQueryOptions<MyCommentData | null, Error>, "queryKey" | "queryFn">;
+type MyCommentQueryOptions = Omit<CreateQueryOptions<MyCommentData | null, Error>, "queryKey" | "queryFn">;
 
-export const useMyCommentQuery = (productId: string | null, options?: MyCommentQueryOptions) =>
-  useQuery<MyCommentData | null>({
-    queryKey: ["myComment", productId],
-    queryFn: () => fetchUserComment(productId!),
-    enabled: Boolean(productId),
-    retry: false,
-    ...options,
+export const useMyCommentQuery = (getProductId: () => string | null, options?: () => MyCommentQueryOptions) =>
+  createQuery<MyCommentData | null>(() => {
+    const productId = getProductId();
+    return {
+      queryKey: ["myComment", productId],
+      queryFn: () => fetchUserComment(productId!),
+      enabled: Boolean(productId),
+      retry: false,
+      ...options?.(),
+    };
   });

@@ -29,6 +29,7 @@ reviewBoard:
     deleting: Deleting…
     delete: Delete review
   loader:
+    loadMore: Load more reviews
     loadingMore: Loading next page…
 userComments:
   title: My reviews

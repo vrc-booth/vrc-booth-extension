@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient } from "@tanstack/svelte-query";
 import type { AuthToken } from "../components/review/types";
 const storage = vi.hoisted(() => ({ watch: vi.fn(), getValue: vi.fn(), unsubscribe: vi.fn() }));
 vi.mock("@/utils/storage", () => ({ authTokenStorage: storage }));
